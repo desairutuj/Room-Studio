@@ -279,6 +279,18 @@ input[type=range].grad{-webkit-appearance:none;appearance:none;width:100%;height
   #hint{display:none}
   #chip{white-space:normal;text-align:center;width:max-content;max-width:calc(100% - 24px)}
 }
+/* under 800px the room can only be looked at: preview, its Export button and a note */
+.desknote,.brand{display:none}
+@media (max-width:799.98px){
+  body{overflow:hidden;height:100%}
+  .top{position:fixed;top:0;left:0;right:0;display:grid;grid-template-columns:1fr auto;grid-template-areas:"brand actions" "note note";gap:8px;padding:12px 16px;background:none;pointer-events:none}
+  .top>*{pointer-events:auto}
+  .brand{display:block;grid-area:brand;justify-self:start;margin:0;font-weight:700;font-size:.8125rem;line-height:16px;letter-spacing:.01em;color:#000}
+  .actions{grid-area:actions;justify-self:end}
+  .desknote{display:block;grid-area:note;justify-self:center;margin:0;padding:8px 12px;background:var(--panel);border-radius:8px;text-align:center;font-size:.75rem;line-height:16px;color:var(--ink)}
+  .tabbar,.basic,#left,#right,#pop,#fadd{display:none!important}
+  main{position:fixed;inset:88px 0 0;height:auto;min-height:0}   /* the room starts below the header */
+}
 </style></style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"}}
@@ -286,6 +298,8 @@ input[type=range].grad{-webkit-appearance:none;appearance:none;width:100%;height
 </head>
 <body data-mode="plan">
 <div class="top">
+  <p class="brand">Room studio</p>
+  <p class="desknote">Open this in a desktop to start editing.</p>
   <nav class="seg tabbar" aria-label="Mode">
     <button data-act="mode" data-v="plan">Plan</button>
     <button data-act="mode" data-v="edit">Edit</button>
@@ -784,7 +798,10 @@ function frame(){
   camera.updateProjectionMatrix();controls.update();
 }
 function recenter(){const t=roomTarget(),off=camera.position.clone().sub(controls.target);controls.target.copy(t);camera.position.copy(t).add(off)}
-function resize(){const r=stage.getBoundingClientRect();if(!r.width)return;renderer.setSize(r.width,r.height);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();if(view==='plan'){fitPlan();drawPlan()}}
+function resize(){const r=stage.getBoundingClientRect();if(!r.width)return;renderer.setSize(r.width,r.height);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();if(view==='plan'){fitPlan();drawPlan()}
+  // refit the preview when the width changes (not the height, which shifts as a phone's address bar hides)
+  if(mode==='preview'&&r.width!==fitW){fitW=r.width;frame()}}
+let fitW=0;
 new ResizeObserver(resize).observe(stage);
 renderer.setAnimationLoop(()=>{if(view==='plan')return;controls.update();cullOpenings();renderer.render(scene,camera)});
 
@@ -1223,11 +1240,17 @@ function update(o={}){
   drawChrome();
   try{localStorage.setItem(KEY,JSON.stringify(project))}catch{}
 }
-function setMode(m){mode=m;document.body.dataset.mode=m;pop=null;
+/* under this width only Preview is available */
+const compact=matchMedia('(max-width: 799.98px)');
+let wideMode='plan';
+function setMode(m){if(compact.matches)m='preview';mode=m;document.body.dataset.mode=m;pop=null;
   $('left').hidden=m==='preview';$('right').hidden=m!=='edit';$('viewtoggle').hidden=m!=='edit';
   (m==='edit'?$('rhead'):document.querySelector('.top')).append($('actions'));
   if(m==='preview')sel=null;
   setView(m==='plan'?'plan':m==='preview'?'3d':editView)}
+compact.addEventListener('change',()=>{
+  if(!compact.matches){setMode(wideMode);return}
+  wideMode=mode;fadd=false;editing=null;document.querySelectorAll('details.menu[open]').forEach(d=>d.removeAttribute('open'));setMode('preview')});
 function setView(v){view=v;if(mode==='edit')editView=v;host.toggleAttribute('hidden',v==='plan');plan.toggleAttribute('hidden',v!=='plan');if(v!=='plan'){resize();frame()}update()}
 
 /* ---------- actions ---------- */
@@ -1369,6 +1392,8 @@ document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches?.('details
   pop.classList.remove('up');const pr=pop.getBoundingClientRect(),ar=(d.closest('aside')||document.documentElement).getBoundingClientRect(),dr=d.getBoundingClientRect();
   if(pr.bottom>Math.min(ar.bottom,innerHeight)-4&&dr.top-pr.height>Math.max(ar.top,0))pop.classList.add('up')},true);
 document.addEventListener('keydown',e=>{
+  // no editing shortcuts on a small screen; Escape still closes the Export menu
+  if(compact.matches){if(e.key==='Escape')document.querySelector('details.menu[open]')?.removeAttribute('open');return}
   if(e.key==='Escape'&&pop){e.preventDefault();closePop(true);return}
   if(e.key==='Escape'&&fadd){e.preventDefault();ACT['furn-close']();return}
   const pk=e.target.closest?.('#pop [data-pk]');if(pk&&pkKey(e,pk))return;
